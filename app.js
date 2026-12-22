@@ -3,12 +3,13 @@
 const $=s=>document.querySelector(s),app=$('#app'),nav=$('#nav');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const FIELDS=['物理','化学','生物','地学'],TOTAL=PAPERS.reduce((a,b)=>a+b,0);
-TERMS.forEach((t,i)=>{t.r=i+1;t.id=t.a});KIJ.forEach((k,i)=>k.r=i+1);
+TERMS.forEach((t,i)=>{t.r=i+1;t.id=t.a});
+const KT=TERMS.slice().sort((a,b)=>b.k-a.k||a.r-b.r),ORD=()=>D.exam==='k'?KT:TERMS;KT.forEach((t,i)=>t.kr=i+1);KIJ.forEach((k,i)=>k.r=i+1);
 const TM=new Map(TERMS.map(t=>[t.id,t])),KM=new Map(KIJ.map(k=>[k.id,k]));
 
 /* ---------- 保存 ---------- */
 const KEY='rika-derujun-v1';
-const blank=()=>({t:{},k:{},days:{},goal:10,method:'auto',kmethod:'auto',field:'',grade:'',sound:true,cur:null,hard:'',fin:''});
+const blank=()=>({t:{},k:{},days:{},goal:10,method:'auto',kmethod:'auto',field:'',grade:'',sound:true,cur:null,hard:'',fin:'',exam:''});
 let D=blank(),canSave=true;
 const isObj=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
 const read=()=>{const s=JSON.parse(localStorage.getItem(KEY)||'null');return isObj(s)&&isObj(s.t)&&isObj(s.k)&&isObj(s.days)?Object.assign(blank(),s):null};
@@ -49,9 +50,9 @@ function pick(kind,list,n){ // 復習日がきたもの → まだのもの（�
 const dueList=kind=>(kind==='t'?TERMS:KIJ).filter(x=>isDue(kind,x.id));
 function todaySet(){
   // 復習は5語まで。新しい語が毎日3語は進むようにする
-  const nw=TERMS.filter(x=>!rec('t',x.id)),dt=shuffle(dueList('t')).slice(0,Math.max(5,8-nw.length));
-  let t=dt.concat(nw.slice(0,8-dt.length)).map(x=>x.id);if(t.length<8)t=pick('t',TERMS,8);
-  const k=pick('k',KIJ,2);
+  const N=D.exam==='k'?10:8,nw=ORD().filter(x=>!rec('t',x.id)),dt=shuffle(dueList('t')).slice(0,Math.max(5,N-nw.length));
+  let t=dt.concat(nw.slice(0,N-dt.length)).map(x=>x.id);if(t.length<N)t=pick('t',ORD(),N);
+  const k=D.exam==='k'?[]:pick('k',KIJ,2);
   return t.map(i=>['t',i]).concat(k.map(i=>['k',i]));
 }
 function start(items,title,back,pool){
@@ -93,9 +94,10 @@ function tube(f){
 }
 function home(){
   const dn=dueList('t').length+dueList('k').length,dt=doneToday(),left=Math.max(0,D.goal-dt);
-  app.innerHTML=`<header class="hero"><div class="w"><h1>中学理科 出る順</h1><p>公立高校入試${TOTAL}回分で数えた、出る順の${TERMS.length}語と定番の記述${KIJ.length}題</p><div class="rack">${FIELDS.map(tube).join('')}</div></div></header>
+  app.innerHTML=`<header class="hero"><div class="w"><h1>中学理科 出る順</h1><p>47都道府県${TOTAL}回分と高専${KOSEN}回分で数えた、出る順の${TERMS.length}語と定番の記述${KIJ.length}題</p><div class="rack">${FIELDS.map(tube).join('')}</div></div></header>
 <div class="w"><div class="today">${D.cur?`<button class="big" data-a="resume">つづきから（あと${D.cur.q.length-D.cur.i}問）</button><button class="sub" data-a="today">新しく10問をはじめる</button>`:`<button class="big" data-a="today">${D.fin===today()?'もう10問やる':'きょうの10問をはじめる'}</button>`}
-<p class="mute">用語8問と記述2題。復習の日がきた問題を先に出します。</p></div>
+<p class="mute">${D.exam==='k'?'用語10問を、高専の過去問に多く出た順に出します。高専はマークシート式なので、記述は出しません。':'用語8問と記述2題。復習の日がきた問題を先に出します。'}</p></div>
+${seg('exam',D.exam,[['','公立高校'],['k','高専']],'めざす入試')}
 <div class="fact"><div><b>${dt}</b><span>きょう解いた数</span></div><div><b>${left?left:'達成'}</b><span>${left?`目標${D.goal}問まで`:`目標${D.goal}問`}</span></div><div><b>${streak()}日</b><span>つづけた日数</span></div></div>
 ${KEYS}
 <div class="two"><button class="sub" data-a="due" ${dn?'':'disabled style="opacity:.5"'}>復習（${dn}問）</button><button class="sub" data-a="weak">苦手だけ</button></div>
@@ -110,12 +112,12 @@ act.weak=()=>{const w=[];for(const [kind,list] of [['t',TERMS],['k',KIJ]])list.f
 /* ---------- 一問一答 ---------- */
 const seg=(name,cur,opts,label)=>`<div class="seg" role="group" aria-label="${label}">${opts.map(([v,t])=>`<button data-a="${name}" data-v="${v}" aria-pressed="${cur===v}">${t}</button>`).join('')}</div>`;
 const fieldSeg=()=>seg('field',D.field,[['','全部'],...FIELDS.map(f=>[f,f])],'分野');
-act.field=v=>{D.field=v;save();render()};act.grade=v=>{D.grade=v;save();render()};act.method=v=>{D.method=v;save();render()};act.hard=v=>{D.hard=v;save();render()};act.kmethod=v=>{D.kmethod=v;save();render()};
+act.exam=v=>{D.exam=v;save();render()};act.field=v=>{D.field=v;save();render()};act.grade=v=>{D.grade=v;save();render()};act.method=v=>{D.method=v;save();render()};act.hard=v=>{D.hard=v;save();render()};act.kmethod=v=>{D.kmethod=v;save();render()};
 function words(){
-  const L=filt(TERMS),size=D.field||D.grade?25:50,st=[];for(let i=0;i<L.length;i+=size)st.push(L.slice(i,i+size));
+  const L=filt(ORD()),size=D.field||D.grade?25:50,st=[];for(let i=0;i<L.length;i+=size)st.push(L.slice(i,i+size));
   app.innerHTML=`<div class="w"><h1>用語の一問一答</h1>${fieldSeg()}${seg('grade',D.grade,[['','全学年'],['中1','中1'],['中2','中2'],['中3','中3']],'学年')}
 <div class="sec"><h2>答え方</h2>${seg('method',D.method,[['auto','おまかせ'],['4','4択'],['c','カード'],['w','書く']],'答え方')}<p class="mute">${{auto:'はじめは4択、覚えてきたら自分で書きます。',4:'4つから選びます。4択だけでは「もう少し」で止まります。',c:'頭の中で答えてから、答えを見ます。',w:'答えを自分で入力します。ひらがなでも正解です。'}[D.method]}</p></div>
-<div class="sec"><h2>出る順に${L.length}語</h2>${KEYS}<div>${st.map((s,i)=>{const c=counts('t',s);return `<button class="st" data-a="stage" data-v="${i}"><b>${i*size+1}〜${i*size+s.length}番</b>${bar(c,s.length)}<em>10問</em></button>`}).join('')}</div></div></div>`;
+<div class="sec"><h2>${D.exam==='k'?'高専に出た順に':'出る順に'}${L.length}語</h2>${seg('exam',D.exam,[['','公立高校'],['k','高専']],'めざす入試')}${KEYS}<div>${st.map((s,i)=>{const c=counts('t',s);return `<button class="st" data-a="stage" data-v="${i}"><b>${i*size+1}〜${i*size+s.length}番</b>${bar(c,s.length)}<em>10問</em></button>`}).join('')}</div></div></div>`;
   act.stage=i=>start(pick('t',st[i],10).map(x=>['t',x]),`${i*size+1}〜${i*size+st[i].length}番`,'words',st[i].map(x=>x.id));
 }
 
@@ -127,7 +129,7 @@ function kijutsu(){
   app.innerHTML=`<div class="w"><h1>定番の記述問題</h1>${fieldSeg()}${seg('hard',D.hard,[['','すべて'],['1','難関だけ']],'むずかしさ')}
 <div class="sec"><h2>練習のしかた</h2>${seg('kmethod',D.kmethod,[['auto','おまかせ'],['a','穴うめ'],['w','自分で書く'],['c','カード']],'練習のしかた')}<p class="mute">${{auto:'はじめは穴うめ、できたら次から自分で書きます。',a:'キーワードを選んで、答えの文を完成させます。',w:'文を入力すると、必要な言葉が入っているか調べます。',c:'頭の中で答えてから、模範解答を見ます。'}[D.kmethod]}</p>
 <button class="big" data-a="kgo">5題をはじめる</button>${KEYS}${bar(c,L.length)}</div>
-<div class="sec"><h2>${L.length}題の一覧</h2><div>${L.map(k=>`<div class="li"><button data-a="kopen" data-v="${k.id}" aria-expanded="${openK===k.id}"><span class="n">${k.r}</span><span><b>${esc(k.q)}</b><span class="m">${dot('k',k.id)}${k.f}・${esc(k.u)}${k.hd?'・難関':''}</span></span><span class="m">${k.n!=null?`過去問 ${k.n}回`:'教科書の定番'}</span></button>${openK===k.id?`<div class="det"><p class="model">${marked(k.m)}</p><p>${esc(k.h)}</p><button class="sub" data-a="kone" data-v="${k.id}">この問題を練習する</button></div>`:''}</div>`).join('')}</div></div></div>`;
+<div class="sec"><h2>${L.length}題の一覧</h2><div>${L.map(k=>`<div class="li"><button data-a="kopen" data-v="${k.id}" aria-expanded="${openK===k.id}"><span class="n">${k.r}</span><span><b>${esc(k.q)}</b><span class="m">${dot('k',k.id)}${k.f}・${esc(k.u)}${k.hd?'・難関':''}</span></span><span class="m">${k.n?`解答に ${k.n}回`:'教科書の定番'}</span></button>${openK===k.id?`<div class="det"><p class="model">${marked(k.m)}</p><p>${esc(k.h)}</p><button class="sub" data-a="kone" data-v="${k.id}">この問題を練習する</button></div>`:''}</div>`).join('')}</div></div></div>`;
   act.kgo=()=>start(pick('k',L,5).map(x=>['k',x]),'記述','kijutsu');
 }
 act.kopen=v=>{openK=openK===v?null:v;render()};act.kone=v=>start([['k',v]],'記述','kijutsu');
@@ -139,7 +141,7 @@ function study(){
   const [kind,id]=it,x=(kind==='t'?TM:KM).get(id);if(!x){S.q.splice(S.i,1);S.n=Math.max(1,S.n-1);save();return study()}
   if(!S.st)S.st=initSt(kind,x);
   app.innerHTML=`<div class="w"><div class="qh"><button class="x" data-a="quit" aria-label="やめる">×</button><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${S.q.length}" aria-valuenow="${S.i}"><i class="bB" style="width:${S.i/S.q.length*100}%"></i></div><b>${S.i+1} / ${S.q.length}</b></div>
-<div><span class="tag">${kind==='t'?`出る順 ${x.r}番`:'記述'}</span><span class="tag">${x.f}${x.g?'・'+x.g:''}</span><span class="tag">${esc(x.u)}</span></div>
+<div><span class="tag">${kind==='t'?D.exam==='k'?`高専の順 ${x.kr}番`:`出る順 ${x.r}番`:'記述'}</span><span class="tag">${x.f}${x.g?'・'+x.g:''}</span><span class="tag">${esc(x.u)}</span></div>
 <p class="q" id="q" tabindex="-1">${esc(x.q)}</p>${kind==='t'?term(x,S.st):kij(x,S.st)}</div>`;
   save();
 }
@@ -149,7 +151,7 @@ function initSt(kind,x){
   return m==='a'?{m,o:shuffle(kws(x.m).map(k=>k[0]).concat(x.d)),f:[]}:{m,v:''};
 }
 act.quit=()=>{const b=D.cur.back;D.cur.st&&D.cur.st.done!=null&&next(true);if(D.cur.i>=D.cur.q.length)D.cur=null;save();go(b)};
-const freq=x=>`<p class="mute">${x.n?`過去問${TOTAL}回のうち ${x.n}回に登場${x.s?`・正答表に ${x.s}回`:''}`:'教科書の基本語'}</p>`;
+const freq=x=>`<p class="mute">${x.n?`公立入試${TOTAL}回のうち ${x.n}回に登場${x.s?`、答えとして ${x.s}回`:''}${x.k?`。高専は${KOSEN}回のうち ${x.k}回`:''}`:'教科書の基本語'}</p>`;
 const nextBtn='<button class="big" data-a="next" id="nx">つぎへ</button>';
 const again=()=>{const S=D.cur,[k,i]=S.q[S.i];return S.q.slice(0,S.i).some(b=>b[0]===k&&b[1]===i)?'':'<p class="mute">この問題は、あとでもう1回出します。</p>'};
 function result(x,ok,extra){return `<div class="fb ${ok?'ok':'ng'} pop" role="status"><p class="res">${ok?'正解':'答えはこれ'}</p><p class="ans">${esc(x.a)}</p><p>${esc(x.h)}</p>${extra||''}${freq(x)}${ok?'':again()}</div>${nextBtn}`}
@@ -236,29 +238,29 @@ ${S.bad.length?`<div><h2>もう一度見ておく問題</h2>${S.bad.map(line).jo
 <button class="big" data-a="more">つづけて別の問題をやる</button><div class="two">${S.bad.length?`<button class="sub" data-a="retry">この${S.bad.length}問をもう一度</button>`:''}<button class="sub" data-a="bk">${S.back==='home'?'きょうの画面へ':'もどる'}</button></div></div>`;
   scrollTo(0,0);
   act.retry=()=>start(shuffle(S.bad),S.title,S.back);
-  act.more=()=>S.back==='kijutsu'?start(pick('k',KIJ.filter(k=>(!D.field||k.f===D.field)&&(!D.hard||k.hd)),5).map(x=>['k',x]),'記述','kijutsu'):S.back==='words'&&S.n>0?start(pick('t',S.pool?S.pool.map(i=>TM.get(i)).filter(Boolean):filt(TERMS),10).map(x=>['t',x]),S.title,'words',S.pool):act.today();
+  act.more=()=>S.back==='kijutsu'?start(pick('k',KIJ.filter(k=>(!D.field||k.f===D.field)&&(!D.hard||k.hd)),5).map(x=>['k',x]),'記述','kijutsu'):S.back==='words'&&S.n>0?start(pick('t',S.pool?S.pool.map(i=>TM.get(i)).filter(Boolean):filt(ORD()),10).map(x=>['t',x]),S.title,'words',S.pool):act.today();
   act.bk=()=>go(S.back);
 }
 
 /* ---------- 出る順表 ---------- */
 let RK={q:'',s:'all',open:null,n:60};
-const r5=t=>t.y.slice(8).reduce((a,b)=>a+b,0);
+const r5=t=>t.s5;
 function rows(){
-  let L=filt(TERMS);if(RK.s==='5')L=L.slice().sort((a,b)=>r5(b)-r5(a)||a.r-b.r);if(RK.s==='s')L=L.slice().sort((a,b)=>b.s-a.s||a.r-b.r);
+  let L=filt(TERMS);if(RK.s==='5')L=L.slice().sort((a,b)=>r5(b)-r5(a)||a.r-b.r);if(RK.s==='s')L=L.slice().sort((a,b)=>b.s-a.s||a.r-b.r);if(RK.s==='n')L=L.slice().sort((a,b)=>b.n-a.n||a.r-b.r);if(RK.s==='k')L=L.slice().sort((a,b)=>b.k-a.k||a.r-b.r);
   const q=norm(RK.q);if(!q)return L;const nm=t=>[t.a,t.yo||'',...(t.al||[])].some(w=>norm(w).includes(q)),A=L.filter(nm);return A.concat(L.filter(t=>!nm(t)&&norm(t.q+t.u).includes(q)));
 }
 function rowHTML(t){
-  const v=RK.s==='5'?`5年で ${r5(t)}回`:RK.s==='s'?`正答表 ${t.s}回`:`${t.n}回`,o=RK.open===t.id;
-  return `<div class="li"><button data-a="ropen" data-v="${esc(t.id)}" aria-expanded="${o}"><span class="n">${t.r}</span><span><b>${esc(t.a)}</b><span class="m">${dot('t',t.id)}${t.f}・${t.g}・${esc(t.u)}</span></span><span class="m">${v}</span></button>${o?`<div class="det"><p>${esc(t.q)}</p><p class="mute">${esc(t.h)}</p>${t.n?`<div class="yr" role="img" aria-label="年度ごとに、その語が出た過去問の割合">${t.y.map((c,i)=>`<div>${''}<i style="height:${c/PAPERS[i]*66}px"></i>${14+i}</div>`).join('')}</div><p class="mute">年度（20○○）ごとに、集めた過去問のうち何割に出たか。いちばん高い棒で ${Math.round(Math.max(...t.y.map((c,i)=>c/PAPERS[i]))*100)}％。</p>`:''}${t.b?'<p class="mute">回数は少なめですが、教科書の基本語なので順番を上げています。</p>':''}</div>`:''}</div>`;
+  const v=RK.s==='5'?`5年で答え ${r5(t)}回`:RK.s==='n'?`登場 ${t.n}回`:RK.s==='k'?`高専 ${t.k}回`:`答え ${t.s}回`,o=RK.open===t.id;
+  return `<div class="li"><button data-a="ropen" data-v="${esc(t.id)}" aria-expanded="${o}"><span class="n">${t.r}</span><span><b>${esc(t.a)}</b><span class="m">${dot('t',t.id)}${t.f}・${t.g}・${esc(t.u)}</span></span><span class="m">${v}</span></button>${o?`<div class="det"><p>${esc(t.q)}</p><p class="mute">${esc(t.h)}</p>${t.n?`<div class="yr" role="img" aria-label="年度ごとに、その語が出た過去問の割合">${t.y.map((c,i)=>`<div>${''}<i style="height:${c/PAPERS[i]*66}px"></i>${15+i}</div>`).join('')}</div><p class="mute">年度（20○○）ごとに、集めた過去問のうち何割に出たか。いちばん高い棒で ${Math.round(Math.max(...t.y.map((c,i)=>c/PAPERS[i]))*100)}％。</p>`:''}<p class="mute">登場 ${t.n}回・答え ${t.s}回（公立${TOTAL}回）、高専 ${t.k}回（${KOSEN}回）</p></div>`:''}</div>`;
 }
 const listHTML=()=>{const L=rows();return L.length?L.slice(0,RK.n).map(rowHTML).join('')+(L.length>RK.n?`<p style="padding:14px 0"><button class="sub" data-a="rmore">つぎの60語を表示（のこり${L.length-RK.n}語）</button></p>`:''):'<p style="padding:14px 0">見つかりませんでした。</p>'};
 function ranking(){
   app.innerHTML=`<div class="w"><h1>出る順の表</h1><input type="search" id="rq" placeholder="用語をさがす（ひらがなでもよい）" aria-label="さがす" value="${esc(RK.q)}">${fieldSeg()}${seg('grade',D.grade,[['','全学年'],['中1','中1'],['中2','中2'],['中3','中3']],'学年')}
-${seg('rs',RK.s,[['all','出る順'],['5','直近5年'],['s','答えに出た順']],'ならべかた')}<div id="list">${listHTML()}</div></div>`;
+${seg('rs',RK.s,[['all','出る順'],['s','答えの回数'],['5','直近5年の答え'],['n','登場の回数'],['k','高専に出た順']],'ならべかた')}<div id="list">${listHTML()}</div></div>`;
   $('#rq').addEventListener('input',e=>{RK.q=e.target.value;RK.n=60;$('#list').innerHTML=listHTML()});
 }
 act.rs=v=>{RK.s=v;RK.n=60;render()};act.ropen=v=>{RK.open=RK.open===v?null:v;$('#list').innerHTML=listHTML()};act.rmore=()=>{RK.n+=60;$('#list').innerHTML=listHTML()};
-addEventListener('claude:export',e=>{if($('#list'))e.detail.setRows('#list',rows().map(t=>({順位:t.r,用語:t.a,問い:t.q,ポイント:t.h,分野:t.f,学年:t.g,単元:t.u,出題回数:t.n,正答表の回数:t.s})))});
+addEventListener('claude:export',e=>{if($('#list'))e.detail.setRows('#list',rows().map(t=>({順位:t.r,用語:t.a,問い:t.q,ポイント:t.h,分野:t.f,学年:t.g,単元:t.u,登場回数:t.n,答えの回数:t.s,高専の回数:t.k})))});
 
 /* ---------- 記録 ---------- */
 function record(){
@@ -269,7 +271,7 @@ function record(){
 <div class="sec"><h2>この5週間</h2><div class="cal">${'日月火水木金土'.split('').map(x=>`<div style="background:none;aspect-ratio:auto">${x}</div>`).join('')}${cells.join('')}</div></div>
 <div class="sec"><h2>1日の目標</h2>${seg('goal',String(D.goal),[['10','10問'],['20','20問'],['30','30問'],['50','50問']],'1日の目標')}<h2>効果音</h2>${seg('sound',D.sound?'1':'0',[['1','あり'],['0','なし']],'効果音')}</div>
 <div class="sec"><h2>記録のひっこし</h2><p class="mute">記録はこのブラウザの中だけに残ります。ほかの機械で続けるときは、文字をコピーして、むこうの画面で読みこんでください。</p><div class="row"><button class="sub" data-a="copy">記録をコピー</button></div><textarea id="bkup" aria-label="記録の文字" placeholder="コピーした文字をここにはる" style="font-size:16px;min-height:84px"></textarea><div class="row"><button class="sub" data-a="load">読みこむ</button><button class="sub" data-a="reset">記録を全部消す</button></div></div>
-<div><details><summary>「出る順」の決め方</summary><p>公立高校入試の理科 ${TOTAL}回分（2014〜2026年度。1つの都道府県の1年分で1回）の問題文と正答表に、その語が出てきた回数をプログラムで数えました。正答表に出た回数を4倍に重くして足し、多い順に並べています。胚珠や維管束など、漢字が読み取りにくい語をふくむ基本語${TERMS.filter(t=>t.b).length}語は、手で順番を上げました。</p><p>「出てきた回数」には、問題文の中に出ただけの回もふくまれます。答えとして問われた回数そのものではありません。</p><p>過去問の多くは画像なので、文字の読み取りもれがあり、回数は実際より少なめです。2025・2026年度は集められた県が少なく（17県・18県）、千葉・沖縄などぬけている県があります。</p></details><details><summary>記述の回数</summary><p>模範解答に特有の言い回しが見つかった過去問の数です。同じ言い回しの別の問題も入るので、目安として見てください。「教科書の定番」は回数を数えていない問題です。</p></details><details><summary>問題文について</summary><p>問題文・選択肢・模範解答は、このアプリのために新しく書いたものです。過去問の文章はのせていません。</p></details></div></div>`;
+<div><details><summary>「出る順」の決め方</summary><p>公立高校入試の理科 ${TOTAL}回分（2015〜2026年度、47都道府県。1つの都道府県の1年分で1回）を、プログラムで数えました。</p><p>解答らんにその語だけが書かれていた回数（答えとして書かされた回数）を10点、問題や解答に出てきた回を0.5点として、合計の多い順に並べています。</p><p>宮城県の2015〜2017年度だけは、問題が手に入らず入っていません。鳥取県の2018年度は画像から読み取ったので、数えもれがあるかもしれません。</p><p>高専は、国立高専の理科 ${KOSEN}回分（2007〜2026年度の本試験と、2021〜2026年度の追試験）です。マークシート式で「書く答え」がないため、出てきた回だけを別に数えました。古い年度は画像から読み取ったので、少なめに出ています。</p></details><details><summary>記述の回数</summary><p>公立高校入試の解答らんに、同じ意味の言い回しがあった回を数えました。言い回しが近い別の問題がまざることや、数えもれがあるので、目安として見てください。0回だった問題は「教科書の定番」と書いています。</p></details><details><summary>問題文について</summary><p>問題文・選択肢・模範解答は、このアプリのために新しく書いたものです。過去問の文章はのせていません。</p></details></div></div>`;
 }
 act.goal=v=>{D.goal=+v;save();render()};act.sound=v=>{D.sound=v==='1';save();render();sOK()};
 act.copy=()=>{const s=JSON.stringify({t:D.t,k:D.k,days:D.days,goal:D.goal});$('#bkup').value=s;navigator.clipboard?.writeText(s).then(()=>toast('コピーしました'),()=>{$('#bkup').select();toast('下の文字を選んでコピーしてください')})};
