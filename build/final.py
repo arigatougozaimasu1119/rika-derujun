@@ -59,9 +59,14 @@ for i,t in enumerate(T):
     kb=[s for s in occ[i] if docs[s][0]=='公立'];by=collections.Counter(docs[s][1] for s in kb);ay=collections.Counter(docs[s][1] for s in occ[i] if 0)
     ab=collections.Counter(s[-4:] for s in ans[i])
     R[t['用語']]=dict(t,公立=len(kb),高専=sum(docs[s][0]=='高専' for s in occ[i]),私立=sum(docs[s][0]=='私立' for s in occ[i]),答え=len(ans[i]),年度別=[by.get(str(y),0) for y in range(2015,2027)],答え年度別=[ab.get(str(y),0) for y in range(2015,2027)],都道府県数=len({docs[s][2] for s in kb}),答え5年=sum(ab.get(str(y),0) for y in range(2022,2027)))
+PREFS='北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県'.split()
+for i,t in enumerate(T):
+    kb=[docs[s][2] for s in occ[i] if docs[s][0]=='公立'];R[t['用語']]['県登場']=[kb.count(p) for p in PREFS]
+    ap=[s[:-4] for s in ans[i]];R[t['用語']]['県答え']=[ap.count(p) for p in PREFS]
 yc=collections.Counter(v[1] for v in docs.values() if v[0]=='公立')
 H=json.load(open('kij_hits.json'))
-json.dump(dict(資料={'公立':sum(v[0]=='公立' for v in docs.values()),'高専':sum(v[0]=='高専' for v in docs.values()),'私立':4,'解答欄':len(U)},年度=[yc[str(y)] for y in range(2015,2027)],用語=R,記述={k:len(v) for k,v in H.items()},記述5年={k:sum(int(x[1])>=2022 for x in v) for k,v in H.items()}),open('kaisu.json','w'),ensure_ascii=False)
+PY=[sum(v[0]=='公立' and v[2]==p for v in docs.values()) for p in PREFS]
+json.dump(dict(県=PREFS,県年数=PY,資料={'公立':sum(v[0]=='公立' for v in docs.values()),'高専':sum(v[0]=='高専' for v in docs.values()),'私立':4,'解答欄':len(U)},年度=[yc[str(y)] for y in range(2015,2027)],用語=R,記述={k:len(v) for k,v in H.items()},記述5年={k:sum(int(x[1])>=2022 for x in v) for k,v in H.items()}),open('kaisu.json','w'),ensure_ascii=False)
 if __name__=='__main__':
     app=set()
     for f in 'phys chem bio earth'.split():

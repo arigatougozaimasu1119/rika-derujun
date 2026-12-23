@@ -4,7 +4,13 @@ const $=s=>document.querySelector(s),app=$('#app'),nav=$('#nav');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const FIELDS=['物理','化学','生物','地学'],TOTAL=PAPERS.reduce((a,b)=>a+b,0);
 TERMS.forEach((t,i)=>{t.r=i+1;t.id=t.a});
-const KT=TERMS.slice().sort((a,b)=>b.k-a.k||a.r-b.r),ORD=()=>D.exam==='k'?KT:TERMS;KT.forEach((t,i)=>t.kr=i+1);KIJ.forEach((k,i)=>k.r=i+1);
+
+/* めざす入試：''＝公立高校、'k'＝高専。県ごとの順は、古い年度で並べて新しい年度で試すと全国の順より当たらなかったので使わない */
+const KT=TERMS.slice().sort((a,b)=>b.k-a.k||a.r-b.r),ORD=()=>D.exam==='k'?KT:TERMS;KT.forEach((t,i)=>t.kr=i+1);
+const examSel=()=>seg('exam',D.exam,[['','公立高校'],['k','高専']],'めざす入試');
+/* カバー率：解答らんに用語が書かれた回数のうち、list の語がしめる割合 */
+const cover=list=>list.reduce((a,t)=>a+t.s,0)/ANS;
+KIJ.forEach((k,i)=>k.r=i+1);
 const TM=new Map(TERMS.map(t=>[t.id,t])),KM=new Map(KIJ.map(k=>[k.id,k]));
 
 /* ---------- 保存 ---------- */
@@ -47,7 +53,7 @@ function pick(kind,list,n){ // 復習日がきたもの → まだのもの（�
   const rest=list.filter(x=>rec(kind,x.id)&&!isDue(kind,x.id)).sort((a,b)=>rec(kind,a.id).b-rec(kind,b.id).b||(rec(kind,a.id).d<rec(kind,b.id).d?-1:1));
   return shuffle(due).concat(neu,rest).slice(0,n).map(x=>x.id);
 }
-const dueList=kind=>(kind==='t'?TERMS:KIJ).filter(x=>isDue(kind,x.id));
+const dueList=kind=>(kind==='t'?TERMS:D.exam==='k'?[]:KIJ).filter(x=>isDue(kind,x.id));
 function todaySet(){
   // 復習は5語まで。新しい語が毎日3語は進むようにする
   const N=D.exam==='k'?10:8,nw=ORD().filter(x=>!rec('t',x.id)),dt=shuffle(dueList('t')).slice(0,Math.max(5,N-nw.length));
@@ -58,7 +64,7 @@ function todaySet(){
 function start(items,title,back,pool){
   if(!items.length){toast('出せる問題がありません');return}
   if(D.cur?.st?.done!=null)next(true);
-  D.cur={pool,q:items,i:0,n:items.length,ok:0,bad:[],title,back:back||'home',st:null};save();go('study');
+  D.cur={pool,exam:D.exam,q:items,i:0,n:items.length,ok:0,bad:[],title,back:back||'home',st:null};save();go('study');
 }
 
 /* ---------- 画面の切りかえ ---------- */
@@ -71,7 +77,7 @@ function render(){
   VIEWS[v]();
 }
 // ほかのタブで進めた分をとりこむ（学習中の問題はそのまま）
-addEventListener('storage',e=>{if(e.key!==KEY)return;try{const n=read();if(!n)return;const st=location.hash==='#study',c=D.cur;D=n;if(st)D.cur=c;else render()}catch(e){}});
+addEventListener('storage',e=>{if(e.key!==KEY)return;try{const n=read();if(!n)return;const st=location.hash==='#study',c=D.cur;D=n;if(st&&c)D.cur=c;else render()}catch(e){}});
 // 開いたまま日付がかわったら、画面を新しくする
 let shown=today();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&shown!==today()){shown=today();if(location.hash!=='#study')render()}});
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
@@ -92,12 +98,17 @@ function tube(f){
   const id='c'+FIELDS.indexOf(f);
   return `<div class="tb"><svg viewBox="0 0 60 196" role="img" aria-label="${f}：${n}問中 ${c[3]}問覚えた"><defs><clipPath id="${id}"><path d="M8 6V166a22 22 0 0 0 44 0V6z"/></clipPath></defs><g clip-path="url(#${id})"><rect width="60" height="196" fill="#fff"/>${s}${any?'<circle class="bb" cx="24" cy="176" r="3" fill="#fff"/><circle class="bb" style="animation-delay:1.4s" cx="37" cy="180" r="2.2" fill="#fff"/>':''}<rect x="40" y="0" width="12" height="196" fill="#0b2c5c" opacity=".08"/><rect x="14" y="14" width="5" height="140" rx="2.5" fill="#fff" opacity=".75"/></g><path d="M8 6V166a22 22 0 0 0 44 0V6" fill="none" stroke="#bcd4f7" stroke-width="3"/><rect x="2" y="1" width="56" height="7" rx="3.5" fill="#e4eefc"/></svg><span>${f}<small>${c[3]} / ${n}</small></span></div>`;
 }
+function covBox(){
+  if(D.exam==='k')return '';
+  const lv=n=>TERMS.filter(t=>level('t',t.id)===n),b=cover(lv(3)),g=cover(lv(2)),c=b+g,nx=TERMS.filter(t=>level('t',t.id)<2).slice(0,50),p=x=>Math.round(x*100);
+  return `<div class="cov"><p><b>${p(c)}<small>％</small></b><span>入試で書かされた用語100個のうち、${p(c)}個ぶんに正解ずみ</span></p><div class="bar" role="img" aria-label="覚えた語${p(b)}％、もう少しの語${p(g)}％"><i class="bB" style="width:${b*100}%"></i><i class="bG" style="width:${g*100}%"></i><i class="nx" style="width:${cover(nx)*100}%"></i></div><p class="mute">${nx.length?`うすい青は、次の${nx.length}語に正解するとふえる分です（${p(c+cover(nx))}％まで）。`:`このアプリの用語は全部正解ずみです。残りの${100-p(c)}％は、入れていない言葉（空気、体積など）です。`}点数の予想ではありません。</p></div>`;
+}
 function home(){
   const dn=dueList('t').length+dueList('k').length,dt=doneToday(),left=Math.max(0,D.goal-dt);
   app.innerHTML=`<header class="hero"><div class="w"><h1>中学理科 出る順</h1><p>47都道府県${TOTAL}回分と高専${KOSEN}回分で数えた、出る順の${TERMS.length}語と定番の記述${KIJ.length}題</p><div class="rack">${FIELDS.map(tube).join('')}</div></div></header>
-<div class="w"><div class="today">${D.cur?`<button class="big" data-a="resume">つづきから（あと${D.cur.q.length-D.cur.i}問）</button><button class="sub" data-a="today">新しく10問をはじめる</button>`:`<button class="big" data-a="today">${D.fin===today()?'もう10問やる':'きょうの10問をはじめる'}</button>`}
-<p class="mute">${D.exam==='k'?'用語10問を、高専の過去問に多く出た順に出します。高専はマークシート式なので、記述は出しません。':'用語8問と記述2題。復習の日がきた問題を先に出します。'}</p></div>
-${seg('exam',D.exam,[['','公立高校'],['k','高専']],'めざす入試')}
+<div class="w"><div class="today">${D.cur?`<button class="big" data-a="resume">つづきから（${(D.cur.exam||'')!==D.exam?(D.cur.exam==='k'?'高専の問題、':'公立の問題、'):''}あと${D.cur.q.length-D.cur.i}問）</button><button class="sub" data-a="today">新しく10問をはじめる</button>`:`<button class="big" data-a="today">${D.fin===today()?'もう10問やる':'きょうの10問をはじめる'}</button>`}
+<p class="mute">${D.exam==='k'?'用語10問を、高専の過去問に多く出た順に出します。高専はマークシート式なので、記述は出しません。':`用語8問と記述2題。復習の日がきた問題を先に出します。`}</p></div>
+${examSel()}${covBox()}
 <div class="fact"><div><b>${dt}</b><span>きょう解いた数</span></div><div><b>${left?left:'達成'}</b><span>${left?`目標${D.goal}問まで`:`目標${D.goal}問`}</span></div><div><b>${streak()}日</b><span>つづけた日数</span></div></div>
 ${KEYS}
 <div class="two"><button class="sub" data-a="due" ${dn?'':'disabled style="opacity:.5"'}>復習（${dn}問）</button><button class="sub" data-a="weak">苦手だけ</button></div>
@@ -107,17 +118,17 @@ ${canSave?'':'<p class="mute">このブラウザでは記録を保存できま�
 act.today=()=>start(todaySet(),'きょうの10問');
 act.resume=()=>go('study');
 act.due=()=>start(shuffle(dueList('t').map(x=>['t',x.id]).concat(dueList('k').map(x=>['k',x.id]))).slice(0,15),'復習');
-act.weak=()=>{const w=[];for(const [kind,list] of [['t',TERMS],['k',KIJ]])list.forEach(x=>{const r=rec(kind,x.id);if(r&&r.x&&r.b<3)w.push([kind,x.id,r.x-r.b])});w.sort((a,b)=>b[2]-a[2]);if(!w.length)return toast('苦手はまだありません');start(w.slice(0,10).map(x=>x.slice(0,2)),'苦手')};
+act.weak=()=>{const w=[];for(const [kind,list] of [['t',TERMS],['k',D.exam==='k'?[]:KIJ]])list.forEach(x=>{const r=rec(kind,x.id);if(r&&r.x&&r.b<3)w.push([kind,x.id,r.x-r.b])});w.sort((a,b)=>b[2]-a[2]);if(!w.length)return toast('苦手はまだありません');start(w.slice(0,10).map(x=>x.slice(0,2)),'苦手')};
 
 /* ---------- 一問一答 ---------- */
 const seg=(name,cur,opts,label)=>`<div class="seg" role="group" aria-label="${label}">${opts.map(([v,t])=>`<button data-a="${name}" data-v="${v}" aria-pressed="${cur===v}">${t}</button>`).join('')}</div>`;
 const fieldSeg=()=>seg('field',D.field,[['','全部'],...FIELDS.map(f=>[f,f])],'分野');
 act.exam=v=>{D.exam=v;save();render()};act.field=v=>{D.field=v;save();render()};act.grade=v=>{D.grade=v;save();render()};act.method=v=>{D.method=v;save();render()};act.hard=v=>{D.hard=v;save();render()};act.kmethod=v=>{D.kmethod=v;save();render()};
 function words(){
-  const L=filt(ORD()),size=D.field||D.grade?25:50,st=[];for(let i=0;i<L.length;i+=size)st.push(L.slice(i,i+size));
+  const L=filt(ORD()),size=D.field||D.grade?25:50,st=[];for(let i=0;i<L.length;i+=size)st.push(L.slice(i,i+size));const full=D.exam!=='k'&&!D.field&&!D.grade;
   app.innerHTML=`<div class="w"><h1>用語の一問一答</h1>${fieldSeg()}${seg('grade',D.grade,[['','全学年'],['中1','中1'],['中2','中2'],['中3','中3']],'学年')}
 <div class="sec"><h2>答え方</h2>${seg('method',D.method,[['auto','おまかせ'],['4','4択'],['c','カード'],['w','書く']],'答え方')}<p class="mute">${{auto:'はじめは4択、覚えてきたら自分で書きます。',4:'4つから選びます。4択だけでは「もう少し」で止まります。',c:'頭の中で答えてから、答えを見ます。',w:'答えを自分で入力します。ひらがなでも正解です。'}[D.method]}</p></div>
-<div class="sec"><h2>${D.exam==='k'?'高専に出た順に':'出る順に'}${L.length}語</h2>${seg('exam',D.exam,[['','公立高校'],['k','高専']],'めざす入試')}${KEYS}<div>${st.map((s,i)=>{const c=counts('t',s);return `<button class="st" data-a="stage" data-v="${i}"><b>${i*size+1}〜${i*size+s.length}番</b>${bar(c,s.length)}<em>10問</em></button>`}).join('')}</div></div></div>`;
+<div class="sec"><h2>${D.exam==='k'?`高専に出た${L.filter(t=>t.k).length}語と、まだ出ていない${L.filter(t=>!t.k).length}語`:`出る順に${L.length}語`}</h2>${examSel()}${KEYS}${full?`<p class="mute">「ここまでで」の％は、これまでの公立入試で用語を書かせた答えを、どれだけカバーするかです。最後まで進んでも88％なのは、残りがこのアプリに入れていない言葉（空気、体積など）だからです。</p>`:''}<div>${st.map((s,i)=>{const c=counts('t',s);return `<button class="st" data-a="stage" data-v="${i}"><b>${i*size+1}〜${i*size+s.length}番${full?` <span class="cv">ここまでで${Math.round(cover(L.slice(0,i*size+s.length))*100)}％</span>`:''}</b>${bar(c,s.length)}<em>10問</em></button>`}).join('')}</div></div></div>`;
   act.stage=i=>start(pick('t',st[i],10).map(x=>['t',x]),`${i*size+1}〜${i*size+st[i].length}番`,'words',st[i].map(x=>x.id));
 }
 
@@ -141,7 +152,7 @@ function study(){
   const [kind,id]=it,x=(kind==='t'?TM:KM).get(id);if(!x){S.q.splice(S.i,1);S.n=Math.max(1,S.n-1);save();return study()}
   if(!S.st)S.st=initSt(kind,x);
   app.innerHTML=`<div class="w"><div class="qh"><button class="x" data-a="quit" aria-label="やめる">×</button><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${S.q.length}" aria-valuenow="${S.i}"><i class="bB" style="width:${S.i/S.q.length*100}%"></i></div><b>${S.i+1} / ${S.q.length}</b></div>
-<div><span class="tag">${kind==='t'?D.exam==='k'?`高専の順 ${x.kr}番`:`出る順 ${x.r}番`:'記述'}</span><span class="tag">${x.f}${x.g?'・'+x.g:''}</span><span class="tag">${esc(x.u)}</span></div>
+<div><span class="tag">${kind==='t'?(S.exam??D.exam)==='k'?`高専の順 ${x.kr}番`:`出る順 ${x.r}番`:'記述'}</span><span class="tag">${x.f}${x.g?'・'+x.g:''}</span><span class="tag">${esc(x.u)}</span></div>
 <p class="q" id="q" tabindex="-1">${esc(x.q)}</p>${kind==='t'?term(x,S.st):kij(x,S.st)}</div>`;
   save();
 }
@@ -151,7 +162,7 @@ function initSt(kind,x){
   return m==='a'?{m,o:shuffle(kws(x.m).map(k=>k[0]).concat(x.d)),f:[]}:{m,v:''};
 }
 act.quit=()=>{const b=D.cur.back;D.cur.st&&D.cur.st.done!=null&&next(true);if(D.cur.i>=D.cur.q.length)D.cur=null;save();go(b)};
-const freq=x=>`<p class="mute">${x.n?`公立入試${TOTAL}回のうち ${x.n}回に登場${x.s?`、答えとして ${x.s}回`:''}${x.k?`。高専は${KOSEN}回のうち ${x.k}回`:''}`:'教科書の基本語'}</p>`;
+const freq=x=>{const p=x.n?`公立入試は${TOTAL}回のうち ${x.n}回に登場${x.s?`、答えとして ${x.s}回`:''}`:'公立入試では0回',k=`高専は${KOSEN}回のうち ${x.k}回に登場`;return `<p class="mute">${D.exam==='k'?k+'。'+p:p+'。'+k}</p>`};
 const nextBtn='<button class="big" data-a="next" id="nx">つぎへ</button>';
 const again=()=>{const S=D.cur,[k,i]=S.q[S.i];return S.q.slice(0,S.i).some(b=>b[0]===k&&b[1]===i)?'':'<p class="mute">この問題は、あとでもう1回出します。</p>'};
 function result(x,ok,extra){return `<div class="fb ${ok?'ok':'ng'} pop" role="status"><p class="res">${ok?'正解':'答えはこれ'}</p><p class="ans">${esc(x.a)}</p><p>${esc(x.h)}</p>${extra||''}${freq(x)}${ok?'':again()}</div>${nextBtn}`}
@@ -232,7 +243,7 @@ addEventListener('keydown',e=>{if(location.hash!=='#study'||!D.cur?.st||e.isComp
 function finish(){
   const S=D.cur,day=S.title==='きょうの10問';D.cur=null;if(day)D.fin=today();save();sEND();
   const line=([k,id])=>{const x=(k==='t'?TM:KM).get(id);return `<div class="li" style="padding:10px 0"><b>${esc(k==='t'?x.a:x.q)}</b><span class="m">${esc(k==='t'?x.q:plain(x.m))}</span></div>`};
-  const left=Math.max(0,D.goal-doneToday()),tm=addDay(1),nx=['t','k'].reduce((a,k)=>a+Object.values(D[k]).filter(r=>r.d<=tm).length,0);nav.hidden=false;
+  const left=Math.max(0,D.goal-doneToday()),tm=addDay(1),nx=(D.exam==='k'?['t']:['t','k']).reduce((a,k)=>a+Object.values(D[k]).filter(r=>r.d<=tm).length,0);nav.hidden=false;
   app.innerHTML=`<header class="hero"><div class="w"><h1>${S.n}問中${S.ok}問、1回で正解</h1><p>${day?'きょうの分は完了です。':''}${left?`目標まで、あと${left}問。`:`目標${D.goal}問を達成、${streak()}日目。`}${nx?`あしたの復習は${nx}問です。`:''}</p><div class="rack">${FIELDS.map(tube).join('')}</div></div></header><div class="w">
 ${S.bad.length?`<div><h2>もう一度見ておく問題</h2>${S.bad.map(line).join('')}</div>`:'<p>まちがいなしです。復習の日になったら、また出します。</p>'}
 <button class="big" data-a="more">つづけて別の問題をやる</button><div class="two">${S.bad.length?`<button class="sub" data-a="retry">この${S.bad.length}問をもう一度</button>`:''}<button class="sub" data-a="bk">${S.back==='home'?'きょうの画面へ':'もどる'}</button></div></div>`;
@@ -245,22 +256,24 @@ ${S.bad.length?`<div><h2>もう一度見ておく問題</h2>${S.bad.map(line).jo
 /* ---------- 出る順表 ---------- */
 let RK={q:'',s:'all',open:null,n:60};
 const r5=t=>t.s5;
-function rows(){
-  let L=filt(TERMS);if(RK.s==='5')L=L.slice().sort((a,b)=>r5(b)-r5(a)||a.r-b.r);if(RK.s==='s')L=L.slice().sort((a,b)=>b.s-a.s||a.r-b.r);if(RK.s==='n')L=L.slice().sort((a,b)=>b.n-a.n||a.r-b.r);if(RK.s==='k')L=L.slice().sort((a,b)=>b.k-a.k||a.r-b.r);
-  const q=norm(RK.q);if(!q)return L;const nm=t=>[t.a,t.yo||'',...(t.al||[])].some(w=>norm(w).includes(q)),A=L.filter(nm);return A.concat(L.filter(t=>!nm(t)&&norm(t.q+t.u).includes(q)));
+function rows(){const L=rows0();const q=norm(RK.q);if(!q)return L;const nm=t=>[t.a,t.yo||'',...(t.al||[])].some(w=>norm(w).includes(q)),A=L.filter(nm);return A.concat(L.filter(t=>!nm(t)&&norm(t.q+t.u).includes(q)))}
+function rows0(){
+  let L=filt(TERMS);if(RK.s==='5')L=L.slice().sort((a,b)=>r5(b)-r5(a)||a.r-b.r);if(RK.s==='n')L=L.slice().sort((a,b)=>b.n-a.n||a.r-b.r);if(RK.s==='k')L=L.slice().sort((a,b)=>b.k-a.k||a.r-b.r);
+  L.forEach((t,i)=>t.pos=i+1);return L;
 }
 function rowHTML(t){
   const v=RK.s==='5'?`5年で答え ${r5(t)}回`:RK.s==='n'?`登場 ${t.n}回`:RK.s==='k'?`高専 ${t.k}回`:`答え ${t.s}回`,o=RK.open===t.id;
-  return `<div class="li"><button data-a="ropen" data-v="${esc(t.id)}" aria-expanded="${o}"><span class="n">${t.r}</span><span><b>${esc(t.a)}</b><span class="m">${dot('t',t.id)}${t.f}・${t.g}・${esc(t.u)}</span></span><span class="m">${v}</span></button>${o?`<div class="det"><p>${esc(t.q)}</p><p class="mute">${esc(t.h)}</p>${t.n?`<div class="yr" role="img" aria-label="年度ごとに、その語が出た過去問の割合">${t.y.map((c,i)=>`<div>${''}<i style="height:${c/PAPERS[i]*66}px"></i>${15+i}</div>`).join('')}</div><p class="mute">年度（20○○）ごとに、集めた過去問のうち何割に出たか。いちばん高い棒で ${Math.round(Math.max(...t.y.map((c,i)=>c/PAPERS[i]))*100)}％。</p>`:''}<p class="mute">登場 ${t.n}回・答え ${t.s}回（公立${TOTAL}回）、高専 ${t.k}回（${KOSEN}回）</p></div>`:''}</div>`;
+  return `<div class="li"><button data-a="ropen" data-v="${esc(t.id)}" aria-expanded="${o}"><span class="n">${t.pos}</span><span><b>${esc(t.a)}</b><span class="m">${dot('t',t.id)}${t.f}・${t.g}・${esc(t.u)}</span></span><span class="m">${v}</span></button>${o?`<div class="det"><p>${esc(t.q)}</p><p class="mute">${esc(t.h)}</p>${t.n?`<div class="yr" role="img" aria-label="年度ごとに、その語が出た過去問の割合">${t.y.map((c,i)=>`<div>${''}<i style="height:${c/PAPERS[i]*66}px"></i>${15+i}</div>`).join('')}</div><p class="mute">年度（20○○）ごとに、集めた過去問のうち何割に出たか。いちばん高い棒で ${Math.round(Math.max(...t.y.map((c,i)=>c/PAPERS[i]))*100)}％。</p>`:''}<p class="mute">登場 ${t.n}回・答え ${t.s}回（公立${TOTAL}回）、高専 ${t.k}回（${KOSEN}回）</p></div>`:''}</div>`;
 }
 const listHTML=()=>{const L=rows();return L.length?L.slice(0,RK.n).map(rowHTML).join('')+(L.length>RK.n?`<p style="padding:14px 0"><button class="sub" data-a="rmore">つぎの60語を表示（のこり${L.length-RK.n}語）</button></p>`:''):'<p style="padding:14px 0">見つかりませんでした。</p>'};
 function ranking(){
+  if(!RK.set)RK.s=D.exam==='k'?'k':'all';
   app.innerHTML=`<div class="w"><h1>出る順の表</h1><input type="search" id="rq" placeholder="用語をさがす（ひらがなでもよい）" aria-label="さがす" value="${esc(RK.q)}">${fieldSeg()}${seg('grade',D.grade,[['','全学年'],['中1','中1'],['中2','中2'],['中3','中3']],'学年')}
-${seg('rs',RK.s,[['all','出る順'],['s','答えの回数'],['5','直近5年の答え'],['n','登場の回数'],['k','高専に出た順']],'ならべかた')}<div id="list">${listHTML()}</div></div>`;
+${seg('rs',RK.s,[['all','出る順（答えの回数）'],['5','直近5年の答え'],['n','登場の回数'],['k','高専に出た順']],'ならべかた')}<div id="list">${listHTML()}</div></div>`;
   $('#rq').addEventListener('input',e=>{RK.q=e.target.value;RK.n=60;$('#list').innerHTML=listHTML()});
 }
-act.rs=v=>{RK.s=v;RK.n=60;render()};act.ropen=v=>{RK.open=RK.open===v?null:v;$('#list').innerHTML=listHTML()};act.rmore=()=>{RK.n+=60;$('#list').innerHTML=listHTML()};
-addEventListener('claude:export',e=>{if($('#list'))e.detail.setRows('#list',rows().map(t=>({順位:t.r,用語:t.a,問い:t.q,ポイント:t.h,分野:t.f,学年:t.g,単元:t.u,登場回数:t.n,答えの回数:t.s,高専の回数:t.k})))});
+act.rs=v=>{RK.s=v;RK.set=1;RK.n=60;render()};act.ropen=v=>{RK.open=RK.open===v?null:v;$('#list').innerHTML=listHTML()};act.rmore=()=>{RK.n+=60;$('#list').innerHTML=listHTML()};
+addEventListener('claude:export',e=>{if($('#list'))e.detail.setRows('#list',rows().map(t=>({順位:t.pos,用語:t.a,問い:t.q,ポイント:t.h,分野:t.f,学年:t.g,単元:t.u,登場回数:t.n,答えの回数:t.s,高専の回数:t.k})))});
 
 /* ---------- 記録 ---------- */
 function record(){
@@ -271,7 +284,7 @@ function record(){
 <div class="sec"><h2>この5週間</h2><div class="cal">${'日月火水木金土'.split('').map(x=>`<div style="background:none;aspect-ratio:auto">${x}</div>`).join('')}${cells.join('')}</div></div>
 <div class="sec"><h2>1日の目標</h2>${seg('goal',String(D.goal),[['10','10問'],['20','20問'],['30','30問'],['50','50問']],'1日の目標')}<h2>効果音</h2>${seg('sound',D.sound?'1':'0',[['1','あり'],['0','なし']],'効果音')}</div>
 <div class="sec"><h2>記録のひっこし</h2><p class="mute">記録はこのブラウザの中だけに残ります。ほかの機械で続けるときは、文字をコピーして、むこうの画面で読みこんでください。</p><div class="row"><button class="sub" data-a="copy">記録をコピー</button></div><textarea id="bkup" aria-label="記録の文字" placeholder="コピーした文字をここにはる" style="font-size:16px;min-height:84px"></textarea><div class="row"><button class="sub" data-a="load">読みこむ</button><button class="sub" data-a="reset">記録を全部消す</button></div></div>
-<div><details><summary>「出る順」の決め方</summary><p>公立高校入試の理科 ${TOTAL}回分（2015〜2026年度、47都道府県。1つの都道府県の1年分で1回）を、プログラムで数えました。</p><p>解答らんにその語だけが書かれていた回数（答えとして書かされた回数）を10点、問題や解答に出てきた回を0.5点として、合計の多い順に並べています。</p><p>宮城県の2015〜2017年度だけは、問題が手に入らず入っていません。鳥取県の2018年度は画像から読み取ったので、数えもれがあるかもしれません。</p><p>高専は、国立高専の理科 ${KOSEN}回分（2007〜2026年度の本試験と、2021〜2026年度の追試験）です。マークシート式で「書く答え」がないため、出てきた回だけを別に数えました。古い年度は画像から読み取ったので、少なめに出ています。</p></details><details><summary>記述の回数</summary><p>公立高校入試の解答らんに、同じ意味の言い回しがあった回を数えました。言い回しが近い別の問題がまざることや、数えもれがあるので、目安として見てください。0回だった問題は「教科書の定番」と書いています。</p></details><details><summary>問題文について</summary><p>問題文・選択肢・模範解答は、このアプリのために新しく書いたものです。過去問の文章はのせていません。</p></details></div></div>`;
+<div><details><summary>「出る順」の決め方</summary><p>公立高校入試の理科 ${TOTAL}回分（2015〜2026年度、47都道府県。1つの都道府県の1年分で1回）を、プログラムで数えました。</p><p>解答らんにその語だけが書かれていた回数（答えとして書かされた回数）の多い順です。同じ回数なら、問題や解答に多く登場した語を先にしています。</p><p>ほかの並べ方も、古い年度の過去問で並べて新しい年度の答えをどれだけ当てられるかで比べました。いちばん当たったのがこの順です。その試しでは、上位100語で新しい年度の答えの44％、200語で64％、300語で76％に当たりました。都道府県ごとの順は、全国の順より当たらなかったので使っていません。</p><p>カバー率は、解答らんに用語が書かれていた回数のうち、正解できた語（緑と青）がしめる割合です。文で答える問題、計算、記号で選ぶ問題はふくみません。得点の予想ではありません。</p><p>宮城県の2015〜2017年度だけは、問題が手に入らず入っていません。鳥取県の2018年度は画像から読み取ったので、数えもれがあるかもしれません。</p><p>高専は、国立高専の理科 ${KOSEN}回分（2007〜2026年度の本試験と、2021〜2026年度の追試験）です。マークシート式で「書く答え」がないため、出てきた回だけを別に数えました。古い年度は画像から読み取ったので、少なめに出ています。</p></details><details><summary>記述の回数</summary><p>公立高校入試の解答らんに、同じ意味の言い回しがあった回を数えました。言い回しが近い別の問題がまざることや、数えもれがあるので、目安として見てください。0回だった問題は「教科書の定番」と書いています。</p></details><details><summary>問題文について</summary><p>問題文・選択肢・模範解答は、このアプリのために新しく書いたものです。過去問の文章はのせていません。</p></details></div></div>`;
 }
 act.goal=v=>{D.goal=+v;save();render()};act.sound=v=>{D.sound=v==='1';save();render();sOK()};
 act.copy=()=>{const s=JSON.stringify({t:D.t,k:D.k,days:D.days,goal:D.goal});$('#bkup').value=s;navigator.clipboard?.writeText(s).then(()=>toast('コピーしました'),()=>{$('#bkup').select();toast('下の文字を選んでコピーしてください')})};
